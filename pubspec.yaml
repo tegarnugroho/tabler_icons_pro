@@ -1,8 +1,9 @@
 name: tabler_icons_pro
 description: Strongly-typed Tabler icons for Flutter with configurable stroke width.
 version: 0.1.0
-publish_to: none           # remove to publish to pub.dev
+homepage: "https://github.com/tegarnugroho/tabler_icons_pro"
 repository: "https://github.com/tegarnugroho/tabler_icons_pro"
+issue_tracker: "https://github.com/tegarnugroho/tabler_icons_pro/issues"
 
 environment:
   sdk: ">=3.4.0 <4.0.0"

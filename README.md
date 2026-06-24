@@ -56,11 +56,29 @@ TablerIconTheme(
 
 ## Install
 
+```bash
+flutter pub add tabler_icons_pro
+```
+
+Or add it to `pubspec.yaml`:
+
+```yaml
+dependencies:
+  tabler_icons_pro: ^0.1.0
+```
+
+<details>
+<summary>Local development / contributors</summary>
+
 ```yaml
 dependencies:
   tabler_icons_pro:
-    path: ../tabler_icons_pro   # or git / pub once published
+    path: ../tabler_icons_pro        # local checkout
+    # git:
+    #   url: https://github.com/tegarnugroho/tabler_icons_pro.git
 ```
+
+</details>
 
 ## Regenerating icons (maintainers)
 
