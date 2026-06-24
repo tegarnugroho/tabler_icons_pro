@@ -47,7 +47,7 @@ class _Demo extends StatelessWidget {
             const SizedBox(height: 24),
             // Metadata exposed by the descriptor.
             Text('name: ${icon.name}'),
-            Text('assetPath: ${icon.assetPath}'),
+            Text('isFilled: ${icon.isFilled}'),
             Text('defaultStrokeWidth: ${icon.defaultStrokeWidth}'),
           ],
         ),

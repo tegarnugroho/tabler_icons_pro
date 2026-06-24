@@ -7,21 +7,32 @@ void main() {
     test('exposes metadata', () {
       const icon = TablerIcons.home;
       expect(icon.name, 'home');
-      expect(icon.assetPath, 'tabler:home');
+      expect(icon.isFilled, isFalse);
       expect(icon.defaultStrokeWidth, 2.0);
+      expect(icon.paths, contains('<path'));
     });
 
-    test('svg() substitutes stroke width', () {
+    test('outline svg() substitutes stroke width', () {
       const icon = TablerIcons.home;
-      expect(icon.template, contains('<STROKE_WIDTH>'));
       final out = icon.svg(1.5);
       expect(out, contains('stroke-width="1.5"'));
+      expect(out, contains('fill="none"'));
+      expect(out, contains(icon.paths));
       expect(out, isNot(contains('<STROKE_WIDTH>')));
     });
 
-    test('svg() falls back to defaultStrokeWidth', () {
+    test('outline svg() falls back to defaultStrokeWidth', () {
       const icon = TablerIcons.user;
       expect(icon.svg(), contains('stroke-width="2.0"'));
+    });
+
+    test('filled icon ignores stroke width', () {
+      const icon = TablerIcons.accessibleFilled;
+      expect(icon.isFilled, isTrue);
+      final out = icon.svg(1.5);
+      expect(out, contains('fill="currentColor"'));
+      expect(out, isNot(contains('stroke-width')));
+      expect(out, contains(icon.paths));
     });
 
     test('equality by name', () {

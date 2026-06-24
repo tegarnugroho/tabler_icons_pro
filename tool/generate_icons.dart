@@ -4,6 +4,10 @@
 // emits strongly-typed const [TablerIconData] entries into
 // lib/src/generated/tabler_icons.g.dart.
 //
+// Only the inner node markup is stored per icon; the `<svg>` wrapper is
+// reconstructed at render time (see TablerIconData.svg). The generator fails
+// loudly if upstream SVGs drift from the expected structure.
+//
 // Run from the package root:
 //   dart pub get
 //   dart run tool/generate_icons.dart
@@ -23,13 +27,20 @@ const _keywords = {
   'while', 'with', 'yield',
 };
 
-/// Default stroke width for generated icons.
-/// Set to 1.0 if you want parity with the old creators-app `AppIcons` default.
+/// Default stroke width for generated outline icons.
 const double _defaultStrokeWidth = 2.0;
 
+/// Required viewBox for every icon.
+const _expectedViewBox = '0 0 24 24';
+
+/// Inner SVG tags we know how to render. Generation fails on anything else.
+const _supportedTags = {'path'};
+
+/// Minimum plausible icon count. Guards against a broken/empty upstream.
+const _minIconCount = 6000;
+
 /// Converts a PascalCase class name to lowerCamelCase by lowercasing only the
-/// first character (so `InfoCircle` -> `infoCircle`, `AB2` -> `aB2`). This
-/// matches the original creators-app generator, keeping migration mechanical.
+/// first character (so `InfoCircle` -> `infoCircle`, `AB2` -> `aB2`).
 String _camel(String pascal) {
   if (pascal.isEmpty) return pascal;
   var name = pascal[0].toLowerCase() + pascal.substring(1);
@@ -37,26 +48,31 @@ String _camel(String pascal) {
   return name;
 }
 
+void _fail(String message) {
+  stderr.writeln('ERROR: $message');
+  exit(1);
+}
+
 Future<void> main() async {
   final entry = await Isolate.resolvePackageUri(
     Uri.parse('package:tabler_icons_next/tabler_icons_next.dart'),
   );
   if (entry == null) {
-    stderr.writeln(
-        'ERROR: tabler_icons_next not resolved. Add it as a dev_dependency '
+    _fail('tabler_icons_next not resolved. Add it as a dev_dependency '
         'and run `dart pub get`.');
-    exit(1);
   }
-  final srcDir = Directory.fromUri(entry.resolve('src/'));
-  if (!srcDir.existsSync()) {
-    stderr.writeln('ERROR: ${srcDir.path} not found.');
-    exit(1);
-  }
+  final srcDir = Directory.fromUri(entry!.resolve('src/'));
+  if (!srcDir.existsSync()) _fail('${srcDir.path} not found.');
 
   final classRe = RegExp(r'class\s+([A-Za-z0-9_]+)\s+extends\s+Icon\s*\{');
   final svgRe = RegExp(r"static const String _svg = '''([\s\S]*?)''';");
   final svgOnlyRe = RegExp(r'<svg[\s\S]*</svg>');
   final categoryRe = RegExp(r'category:\s*"?([^"\n]+?)"?\s*$', multiLine: true);
+  // Captures (root attrs, inner markup) from a full <svg> document.
+  final svgPartsRe = RegExp(r'<svg([\s\S]*?)>([\s\S]*?)</svg>');
+  final viewBoxRe = RegExp(r'viewBox="([^"]*)"');
+  final fillRe = RegExp(r'fill="([^"]*)"');
+  final tagRe = RegExp(r'<([a-zA-Z]+)');
 
   final files = srcDir
       .listSync()
@@ -76,6 +92,7 @@ Future<void> main() async {
     ..writeln();
 
   var count = 0;
+  var filledCount = 0;
   final seen = <String>{};
   for (final f in files) {
     final content = f.readAsStringSync();
@@ -89,25 +106,79 @@ Future<void> main() async {
       continue;
     }
     final block = raw.group(1)!;
-    final svg = svgOnlyRe.firstMatch(block)?.group(0) ?? block;
+    var svg = svgOnlyRe.firstMatch(block)?.group(0);
+    if (svg == null) _fail('no <svg> found for "$name" (${f.path}).');
+    // Upstream outline SVGs embed a `stroke-width="<STROKE_WIDTH>"` placeholder.
+    // Its `>` breaks open-tag splitting, and we rebuild the wrapper anyway, so
+    // neutralize it before parsing. (Only ever appears in the root attrs.)
+    svg = svg!.replaceAll('<STROKE_WIDTH>', '2');
+
+    final parts = svgPartsRe.firstMatch(svg);
+    if (parts == null) _fail('malformed <svg> for "$name" (${f.path}).');
+    final rootAttrs = parts!.group(1)!;
+    final paths = parts.group(2)!.trim();
+
+    // --- Validation: viewBox ---
+    final viewBox = viewBoxRe.firstMatch(rootAttrs)?.group(1);
+    if (viewBox != _expectedViewBox) {
+      _fail('"$name" has viewBox "$viewBox", expected "$_expectedViewBox". '
+          'Upstream SVG format changed; review before regenerating.');
+    }
+
+    // --- Validation: root variant signature (outline vs filled) ---
+    final fill = fillRe.firstMatch(rootAttrs)?.group(1);
+    final hasStroke = rootAttrs.contains('stroke=');
+    final bool isFilled;
+    if (fill == 'currentColor' && !hasStroke) {
+      isFilled = true;
+    } else if (fill == 'none' && hasStroke) {
+      isFilled = false;
+    } else {
+      _fail('"$name" has unknown root signature '
+          '(fill="$fill", stroke=$hasStroke). Only outline (fill=none + '
+          'stroke) and filled (fill=currentColor, no stroke) are supported.');
+      return;
+    }
+
+    // --- Validation: supported inner tags only ---
+    for (final m in tagRe.allMatches(paths)) {
+      final tag = m.group(1)!;
+      if (!_supportedTags.contains(tag)) {
+        _fail('"$name" contains unsupported inner tag <$tag>. Supported: '
+            '${_supportedTags.join(', ')}. Update _supportedTags and '
+            'TablerIconData.svg if this is intended.');
+      }
+    }
+
     final category = categoryRe.firstMatch(block)?.group(1)?.trim();
 
     buf
       ..writeln('  static const TablerIconData $name = TablerIconData(')
-      ..writeln("    name: '$name',")
-      ..writeln('    defaultStrokeWidth: $_defaultStrokeWidth,');
+      ..writeln("    name: '$name',");
+    if (isFilled) buf.writeln('    isFilled: true,');
+    if (!isFilled) {
+      buf.writeln('    defaultStrokeWidth: $_defaultStrokeWidth,');
+    }
     if (category != null && category.isNotEmpty) {
       buf.writeln("    category: '${category.replaceAll("'", r"\'")}',");
     }
     buf
-      ..writeln("    svgTemplate: r'''$svg''',")
+      ..writeln("    paths: r'''$paths''',")
       ..writeln('  );')
       ..writeln();
     count++;
+    if (isFilled) filledCount++;
   }
   buf.writeln('}');
 
+  // --- Validation: dataset sanity ---
+  if (count < _minIconCount) {
+    _fail('only $count icons generated (< $_minIconCount). Upstream parsing '
+        'likely broke; aborting to avoid shipping a truncated set.');
+  }
+
   final out = File('lib/src/generated/tabler_icons.g.dart');
   out.writeAsStringSync(buf.toString());
-  stdout.writeln('Generated $count icons -> ${out.path}');
+  stdout.writeln('Generated $count icons '
+      '(${count - filledCount} outline, $filledCount filled) -> ${out.path}');
 }
