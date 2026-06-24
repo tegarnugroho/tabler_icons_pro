@@ -1,0 +1,20 @@
+name: tabler_icons_pro
+description: Strongly-typed Tabler icons for Flutter with configurable stroke width.
+version: 0.1.0
+publish_to: none           # remove to publish to pub.dev
+repository: ""
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_svg: ^2.0.10
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  tabler_icons_next: ^3.44.0   # generation source only; not shipped at runtime
